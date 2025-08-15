@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Feeds - MPA Demo (降级方案)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            line-height: 1.6;
+        }
+
+        .header {
+            position: sticky;
+            top: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1rem;
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #000;
+        }
+
+        .cache-status {
+            font-size: 0.8rem;
+            color: #666;
+            padding: 0.3rem 0.6rem;
+            background: #e9f7ff;
+            border-radius: 12px;
+            border: 1px solid #b8e6ff;
+        }
+
+        .feeds-container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 0 1rem;
+        }
+
+        .feed-item {
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1.5rem 0;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+
+        .feed-item:hover {
+            background-color: #f8f8f8;
+        }
+
+        .feed-title {
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            color: #000;
+        }
+
+        .feed-summary {
+            color: #666;
+            line-height: 1.5;
+            margin-bottom: 0.5rem;
+        }
+
+        .feed-meta {
+            font-size: 0.9rem;
+            color: #999;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 2rem;
+            color: #666;
+        }
+
+        .restored-notice {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 1rem;
+            margin: 1rem;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- sessionStorage 恢复脚本 - 必须在页面内容之前执行 -->
+    <script>
+        (function () {
+            const CACHE_KEY_HTML = 'bc_cached_html';
+            const CACHE_KEY_DATA = 'bc_cached_data';
+
+            // 检查是否有缓存的HTML需要恢复
+            const cachedHTML = sessionStorage.getItem(CACHE_KEY_HTML);
+            const cachedData = sessionStorage.getItem(CACHE_KEY_DATA);
+            console.log('cachedData', cachedData, cachedHTML);
+
+            if (cachedHTML && cachedData) {
+                // 标记页面正在从缓存恢复
+                window.isRestoringFromCache = true;
+                window.cachedData = JSON.parse(cachedData);
+
+                // 立即清理缓存，确保只使用一次
+                sessionStorage.removeItem(CACHE_KEY_HTML);
+                sessionStorage.removeItem(CACHE_KEY_DATA);
+
+                // 等DOM准备好后立即插入缓存的HTML
+                document.addEventListener('DOMContentLoaded', function () {
+                    const mainNode = document.querySelector('#main');
+                    if (mainNode && cachedHTML) {
+                        mainNode.innerHTML = cachedHTML;
+                        console.log('✅ 页面已从 sessionStorage 缓存恢复');
+
+                        // 显示恢复提示
+                        const notice = document.createElement('div');
+                        notice.className = 'restored-notice';
+                        notice.textContent = '📦 页面已从缓存快速恢复';
+                        document.body.insertBefore(notice, document.body.firstChild);
+
+                        // 3秒后隐藏提示
+                        setTimeout(() => {
+                            notice.remove();
+                        }, 3000);
+                    }
+                });
+            }
+        })();
+    </script>
+
+    <div class="header">
+        <h1>Feeds 流</h1>
+        <div class="cache-status">sessionStorage 降级方案</div>
+    </div>
+
+    <div id="main" class="feeds-container">
+        <!-- Feed items will be dynamically loaded here -->
+    </div>
+
+    <div class="loading" id="loading">加载中...</div>
+
+    <script>
+        class SessionStorageBackCache {
+            constructor() {
+                this.feedsContainer = document.querySelector('#main');
+                this.loading = document.getElementById('loading');
+                this.currentPage = 1;
+                this.isLoading = false;
+                this.feeds = [];
+
+                // 缓存相关常量
+                this.CACHE_KEY_HTML = 'bc_cached_html';
+                this.CACHE_KEY_DATA = 'bc_cached_data';
+
+                this.init();
+            }
+
+            async init() {
+                // 如果页面正在从缓存恢复，使用缓存数据
+                if (window.isRestoringFromCache && window.cachedData) {
+                    this.feeds = window.cachedData.feeds || [];
+                    this.currentPage = window.cachedData.currentPage || 1;
+                    this.loading.style.display = 'none';
+
+                    console.log('✅ 数据已从缓存恢复:', this.feeds.length, '条');
+                } else {
+                    console.log('✅ 没有缓存数据,正常加载数据');
+                    // 正常加载数据
+                    await this.loadFeeds();
+                }
+
+                // 设置无限滚动
+                this.setupInfiniteScroll();
+            }
+
+            generateMockFeeds(page = 1) {
+                const feeds = [];
+                const baseIndex = (page - 1) * 20;
+
+                for (let i = 1; i <= 20; i++) {
+                    const index = baseIndex + i;
+                    feeds.push({
+                        id: index,
+                        title: `文章 ${index} - sessionStorage 缓存策略实践`,
+                        summary: `这是文章 ${index} 的摘要内容。使用 sessionStorage 作为缓存方案具有简单、可靠的特点。它的生命周期与浏览器标签页绑定，关闭标签页后缓存自动清理，避免了垃圾数据的问题。同时容量相对较大，足以存储页面状态。`,
+                        date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN'),
+                        author: `作者${index % 10 + 1}`
+                    });
+                }
+
+                return feeds;
+            }
+
+            async loadFeeds() {
+                if (this.isLoading) return;
+
+                this.isLoading = true;
+                this.loading.style.display = 'block';
+
+                try {
+                    // 模拟网络延迟
+                    await new Promise(resolve => setTimeout(resolve, 500));
+
+                    const newFeeds = this.generateMockFeeds(this.currentPage);
+                    this.feeds.push(...newFeeds);
+
+                    this.renderFeeds(newFeeds);
+                    this.currentPage++;
+
+                } catch (error) {
+                    console.error('Error loading feeds:', error);
+                } finally {
+                    this.isLoading = false;
+                    this.loading.style.display = 'none';
+                }
+            }
+
+            renderFeeds(feeds) {
+                feeds.forEach(feed => {
+                    const feedElement = this.createFeedElement(feed);
+                    this.feedsContainer.appendChild(feedElement);
+                });
+            }
+
+            createFeedElement(feed) {
+                const div = document.createElement('div');
+                div.className = 'feed-item';
+                div.dataset.feedId = feed.id;
+
+                div.innerHTML = `
+                    <div class="feed-title">${feed.title}</div>
+                    <div class="feed-summary">${feed.summary}</div>
+                    <div class="feed-meta">${feed.author} · ${feed.date}</div>
+                `;
+
+                div.addEventListener('click', () => {
+                    this.navigateToDetail(feed.id);
+                });
+
+                return div;
+            }
+
+            navigateToDetail(feedId) {
+                // 跳转前缓存当前页面状态
+                this.cacheCurrentPage();
+
+                // 导航到详情页（降级方案）
+                window.location.href = `/detail1.html?id=${feedId}`;
+            }
+
+            setupInfiniteScroll() {
+                window.addEventListener('scroll', () => {
+                    if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 1000) {
+                        this.loadFeeds();
+                    }
+                });
+            }
+
+
+
+            cacheCurrentPage() {
+                try {
+                    // 缓存当前页面的HTML内容
+                    const mainNode = this.feedsContainer;
+                    if (!mainNode) return;
+
+                    // 缓存HTML内容
+                    const cachedHTML = mainNode.innerHTML;
+
+                    // 缓存数据状态
+                    const cachedData = {
+                        feeds: this.feeds,
+                        currentPage: this.currentPage,
+                        timestamp: Date.now()
+                    };
+
+                    // 保存到 sessionStorage
+                    sessionStorage.setItem(this.CACHE_KEY_HTML, cachedHTML);
+                    sessionStorage.setItem(this.CACHE_KEY_DATA, JSON.stringify(cachedData));
+
+                    console.log('✅ 页面状态已缓存到 sessionStorage', {
+                        feedsCount: this.feeds.length,
+                        currentPage: this.currentPage
+                    });
+
+                } catch (error) {
+                    console.error('缓存页面状态失败:', error);
+
+                    // 如果存储空间不足，清理缓存后重试
+                    if (error.name === 'QuotaExceededError') {
+                        this.clearAllCache();
+                        console.log('存储空间不足，已清理缓存');
+                    }
+                }
+            }
+
+            clearAllCache() {
+                try {
+                    // 清理所有相关缓存
+                    sessionStorage.removeItem(this.CACHE_KEY_HTML);
+                    sessionStorage.removeItem(this.CACHE_KEY_DATA);
+                    console.log('✅ 所有缓存已清理');
+                } catch (error) {
+                    console.error('清理缓存失败:', error);
+                }
+            }
+
+            // 调试方法：检查缓存状态
+            getCacheInfo() {
+                const html = sessionStorage.getItem(this.CACHE_KEY_HTML);
+                const data = sessionStorage.getItem(this.CACHE_KEY_DATA);
+
+                return {
+                    hasHTML: !!html,
+                    hasData: !!data,
+                    htmlSize: html ? html.length : 0,
+                    dataSize: data ? data.length : 0
+                };
+            }
+        }
+
+        // 防止页面被 bfcache 缓存
+        window.addEventListener('unload', function () {
+            // 这个空函数会阻止页面进入 bfcache
+        });
+
+        window.addEventListener('pageshow', (event) => {
+            if (event.persisted) {
+                console.log('This page was restored from the bfcache.');
+            } else {
+                console.log('This page was loaded normally.');
+            }
+        });
+
+        // // 监听页面显示事件，处理从 bfcache 恢复的情况
+        // window.addEventListener('pageshow', function (event) {
+        //     if (event.persisted) {
+        //         // 页面从 bfcache 恢复，强制刷新
+        //         console.log('检测到页面从 bfcache 恢复，强制刷新');
+        //         window.location.reload();
+        //     }
+        // });
+
+        // 页面加载完成后初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            window.app = new SessionStorageBackCache();
+
+            // 调试：在控制台暴露缓存信息查看方法
+            window.getCacheInfo = () => window.app.getCacheInfo();
+            window.clearCache = () => window.app.clearAllCache();
+        });
+    </script>
+</body>
+
+</html>

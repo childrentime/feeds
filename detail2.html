@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文章详情 - bfcache Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            line-height: 1.6;
+        }
+
+        .header {
+            position: sticky;
+            top: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1rem;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            justify-content: space-between;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .back-button {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 8px;
+            transition: background-color 0.2s ease;
+            color: #000;
+        }
+
+        .back-button:hover {
+            background-color: #f0f0f0;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            font-weight: 500;
+            color: #000;
+        }
+
+        .demo-indicator {
+            background: #e3f2fd;
+            color: #1565c0;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            border: 1px solid #bbdefb;
+        }
+
+        .article-container {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+        }
+
+        .article-title {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #000;
+            line-height: 1.3;
+        }
+
+        .article-meta {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .article-content {
+            font-size: 1.1rem;
+            line-height: 1.8;
+            color: #333;
+        }
+
+        .article-content p {
+            margin-bottom: 1.5rem;
+        }
+
+        .article-content h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin: 2rem 0 1rem 0;
+            color: #000;
+        }
+
+        .article-content h3 {
+            font-size: 1.3rem;
+            font-weight: 500;
+            margin: 1.5rem 0 1rem 0;
+            color: #000;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: #666;
+        }
+
+        .error {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: #999;
+        }
+
+        .back-to-feeds {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: #1565c0;
+            color: #fff;
+            border: none;
+            padding: 1rem 1.5rem;
+            border-radius: 50px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(21, 101, 192, 0.3);
+            transition: all 0.2s ease;
+        }
+
+        .back-to-feeds:hover {
+            background: #1976d2;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(21, 101, 192, 0.4);
+        }
+
+        .bfcache-tips {
+            background: #f0f8ff;
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 2rem 0;
+            color: #1e40af;
+        }
+
+        .bfcache-tips h3 {
+            margin-bottom: 1rem;
+            font-size: 1rem;
+        }
+
+        .bfcache-tips ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .bfcache-tips li {
+            padding: 0.3rem 0;
+            font-size: 0.9rem;
+        }
+
+        .bfcache-tips li:before {
+            content: "⚡ ";
+            margin-right: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <button class="back-button" id="backButton">←</button>
+            <h1>文章详情</h1>
+        </div>
+        <div class="demo-indicator">bfcache 演示</div>
+    </div>
+
+    <div class="article-container" id="articleContainer">
+        <div class="loading" id="loading">加载中...</div>
+    </div>
+
+    <button class="back-to-feeds" id="backToFeeds">返回列表</button>
+
+    <script>
+        class BfcacheDetailApp {
+            constructor() {
+                this.articleContainer = document.getElementById('articleContainer');
+                this.loading = document.getElementById('loading');
+                this.backButton = document.getElementById('backButton');
+                this.backToFeeds = document.getElementById('backToFeeds');
+                
+                this.init();
+            }
+
+            async init() {
+                console.log('🚀 bfcache Detail Demo 初始化');
+                
+                // 检测 bfcache 恢复
+                this.detectBfcacheRestore();
+                
+                // Get article ID from URL
+                const urlParams = new URLSearchParams(window.location.search);
+                const articleId = urlParams.get('id');
+
+                if (articleId) {
+                    await this.loadArticle(articleId);
+                } else {
+                    this.showError('文章ID不存在');
+                }
+
+                // Setup navigation
+                this.setupNavigation();
+            }
+
+            // 检测 bfcache 恢复
+            detectBfcacheRestore() {
+                window.addEventListener('pageshow', (event) => {
+                    if (event.persisted) {
+                        console.log('✅ 详情页从 bfcache 恢复！');
+                        // 可选：更新一些时效性数据
+                        this.refreshTimelyData();
+                    } else {
+                        console.log('📄 详情页正常加载');
+                    }
+                });
+
+                window.addEventListener('pagehide', (event) => {
+                    if (event.persisted) {
+                        console.log('📦 详情页将进入 bfcache');
+                    } else {
+                        console.log('🗑️ 详情页被卸载');
+                    }
+                });
+            }
+
+            generateMockArticle(id) {
+                return {
+                    id: id,
+                    title: `深度解析第 ${id} 篇文章：bfcache 浏览器原生缓存技术`,
+                    author: `作者${id % 10 + 1}`,
+                    date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN'),
+                    readTime: `${Math.floor(Math.random() * 10) + 5} 分钟阅读`,
+                    content: `
+                        <div class="bfcache-tips">
+                            <h3>🚀 bfcache 技术优势</h3>
+                            <ul>
+                                <li>毫秒级页面恢复速度，比任何自定义缓存都快</li>
+                                <li>自动保持完整页面状态（滚动位置、表单、DOM）</li>
+                                <li>零配置，现代浏览器原生支持</li>
+                                <li>智能内存管理，无需手动清理</li>
+                                <li>完美的用户体验，无感知切换</li>
+                            </ul>
+                        </div>
+
+                        <p>bfcache（Back/Forward Cache）是现代浏览器提供的一项革命性技术，它能够将完整的页面状态保存在内存中，实现瞬间的页面恢复体验。</p>
+
+                        <h2>bfcache 工作原理</h2>
+                        <p>当用户离开页面时，浏览器会评估页面是否适合进入 bfcache。如果条件满足，整个页面的状态（包括 DOM 树、JavaScript 对象、事件监听器、滚动位置等）都会被保存在内存中。</p>
+
+                        <p>当用户返回时，浏览器直接从内存中恢复页面状态，无需重新解析 HTML、执行 JavaScript 或重新渲染页面。这个过程通常只需要几毫秒，远快于任何自定义缓存方案。</p>
+
+                        <h3>适用场景分析</h3>
+                        <p>bfcache 特别适合以下应用场景：</p>
+                        
+                        <p><strong>📱 电商应用</strong><br>
+                        用户在商品列表和详情页之间频繁切换，bfcache 能够保持用户的浏览位置和筛选状态，提供流畅的购物体验。</p>
+
+                        <p><strong>📰 新闻网站</strong><br>
+                        读者浏览文章列表、点击阅读、返回继续浏览的行为模式完美匹配 bfcache 的优化目标。</p>
+
+                        <p><strong>🌐 社交网络</strong><br>
+                        信息流的浏览体验可以通过 bfcache 得到显著提升，用户返回时能够继续从离开的位置浏览。</p>
+
+                        <h2>实现最佳实践</h2>
+                        <p>要充分利用 bfcache，需要避免一些会阻止页面进入缓存的代码模式：</p>
+
+                        <p>• 避免使用 beforeunload/unload 事件监听器<br>
+                        • 不要保持活跃的 WebSocket 连接<br>
+                        • 避免正在进行的 fetch 请求<br>
+                        • 谨慎使用 BroadcastChannel 等 API</p>
+
+                        <h3>性能优势对比</h3>
+                        <p>与传统的缓存方案相比，bfcache 具有明显的性能优势：</p>
+
+                        <p><strong>传统方案</strong>：需要重新请求数据、解析 HTML、执行 JavaScript、重新渲染，通常需要数百毫秒到数秒。</p>
+
+                        <p><strong>bfcache</strong>：直接从内存恢复完整状态，通常只需要 10-50 毫秒，且用户感知几乎为零。</p>
+
+                        <h2>与其他缓存方案的配合</h2>
+                        <p>bfcache 可以与其他缓存策略完美配合：</p>
+
+                        <p>• <strong>HTTP Cache</strong>：用于静态资源缓存<br>
+                        • <strong>Service Worker</strong>：用于离线功能和复杂缓存策略<br>
+                        • <strong>Memory Cache</strong>：用于 API 数据的短期缓存<br>
+                        • <strong>localStorage</strong>：用于用户偏好和设置</p>
+
+                        <h3>未来发展趋势</h3>
+                        <p>随着移动设备性能的提升和网络环境的改善，bfcache 将成为提升 Web 应用性能的重要手段。浏览器厂商也在不断优化 bfcache 的兼容性和性能表现。</p>
+
+                        <p>对于开发者而言，理解并充分利用 bfcache 能够以最小的开发成本获得最大的性能提升，这正是现代 Web 开发追求的理想状态。</p>
+
+                        <h2>总结</h2>
+                        <p>bfcache 代表了浏览器原生优化的巅峰水平。通过合理的页面设计和代码实践，我们能够为用户提供极致的浏览体验。在追求性能优化的道路上，善用浏览器原生能力往往比复杂的自定义方案更加有效。</p>
+                    `
+                };
+            }
+
+            async loadArticle(id) {
+                try {
+                    // Simulate API delay
+                    await new Promise(resolve => setTimeout(resolve, 300));
+
+                    const article = this.generateMockArticle(id);
+                    this.renderArticle(article);
+                } catch (error) {
+                    console.error('Error loading article:', error);
+                    this.showError('加载文章失败');
+                }
+            }
+
+            renderArticle(article) {
+                this.loading.style.display = 'none';
+                
+                this.articleContainer.innerHTML = `
+                    <h1 class="article-title">${article.title}</h1>
+                    <div class="article-meta">
+                        <span>${article.author}</span>
+                        <span>${article.date}</span>
+                        <span>${article.readTime}</span>
+                    </div>
+                    <div class="article-content">
+                        ${article.content}
+                    </div>
+                `;
+            }
+
+            showError(message) {
+                this.loading.style.display = 'none';
+                this.articleContainer.innerHTML = `
+                    <div class="error">${message}</div>
+                `;
+            }
+
+            setupNavigation() {
+                const navigateBack = () => {
+                    console.log('🔙 返回 feeds 列表');
+                    // Use history.back() for better bfcache integration
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    } else {
+                        // Fallback to direct navigation
+                        window.location.href = '/index2.html';
+                    }
+                };
+
+                this.backButton.addEventListener('click', navigateBack);
+                this.backToFeeds.addEventListener('click', navigateBack);
+
+                // Handle browser back button (automatic with bfcache)
+                window.addEventListener('popstate', (event) => {
+                    console.log('🔄 浏览器后退事件');
+                    // bfcache 会自动处理，这里可以添加自定义逻辑
+                });
+            }
+
+            // 刷新时效性数据（可选）
+            refreshTimelyData() {
+                // 这里可以更新一些时效性很强的数据
+                // 比如点赞数、评论数、价格等
+                console.log('🔄 可选：刷新时效性数据');
+                
+                // 示例：更新文章的查看次数（模拟）
+                const metaElement = document.querySelector('.article-meta');
+                if (metaElement) {
+                    const viewCount = Math.floor(Math.random() * 1000) + 100;
+                    const viewSpan = document.createElement('span');
+                    viewSpan.textContent = `${viewCount} 次查看`;
+                    viewSpan.style.color = '#1565c0';
+                    metaElement.appendChild(viewSpan);
+                }
+            }
+        }
+
+        // Initialize app when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            new BfcacheDetailApp();
+        });
+    </script>
+</body>
+</html>

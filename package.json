@@ -1,0 +1,23 @@
+{
+  "name": "feeds-mpa-demo",
+  "version": "1.0.0",
+  "description": "MPA架构的feeds流与详情页demo，使用Service Worker实现位置保持",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "start:fallback": "node server-fallback.js",
+    "start:bfcache": "node server-bfcache.js",
+    "start:both": "npm run start & npm run start:fallback",
+    "start:all": "npm run start & npm run start:fallback & npm run start:bfcache",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "mpa",
+    "service-worker",
+    "feeds",
+    "scroll-position",
+    "cache"
+  ],
+  "author": "",
+  "license": "MIT"
+}

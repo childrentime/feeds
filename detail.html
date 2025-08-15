@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>文章详情 - MPA Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            line-height: 1.6;
+        }
+
+        .header {
+            position: sticky;
+            top: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1rem;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .back-button {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 8px;
+            transition: background-color 0.2s ease;
+            color: #000;
+        }
+
+        .back-button:hover {
+            background-color: #f0f0f0;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            font-weight: 500;
+            color: #000;
+        }
+
+        .article-container {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+        }
+
+        .article-title {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #000;
+            line-height: 1.3;
+        }
+
+        .article-meta {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .article-content {
+            font-size: 1.1rem;
+            line-height: 1.8;
+            color: #333;
+        }
+
+        .article-content p {
+            margin-bottom: 1.5rem;
+        }
+
+        .article-content h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin: 2rem 0 1rem 0;
+            color: #000;
+        }
+
+        .article-content h3 {
+            font-size: 1.3rem;
+            font-weight: 500;
+            margin: 1.5rem 0 1rem 0;
+            color: #000;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: #666;
+        }
+
+        .error {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: #999;
+        }
+
+        .back-to-feeds {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 1rem 1.5rem;
+            border-radius: 50px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            transition: all 0.2s ease;
+        }
+
+        .back-to-feeds:hover {
+            background: #333;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <button class="back-button" id="backButton">←</button>
+        <h1>文章详情</h1>
+    </div>
+
+    <div class="article-container" id="articleContainer">
+        <div class="loading" id="loading">加载中...</div>
+    </div>
+
+    <button class="back-to-feeds" id="backToFeeds">返回列表</button>
+
+    <script>
+        class DetailApp {
+            constructor() {
+                this.articleContainer = document.getElementById('articleContainer');
+                this.loading = document.getElementById('loading');
+                this.backButton = document.getElementById('backButton');
+                this.backToFeeds = document.getElementById('backToFeeds');
+                
+                this.init();
+            }
+
+            async init() {
+                // Register service worker
+                if ('serviceWorker' in navigator) {
+                    try {
+                        await navigator.serviceWorker.register('/sw.js');
+                        console.log('Service Worker registered');
+                    } catch (error) {
+                        console.error('Service Worker registration failed:', error);
+                    }
+                }
+
+                // Get article ID from URL
+                const urlParams = new URLSearchParams(window.location.search);
+                const articleId = urlParams.get('id');
+
+                if (articleId) {
+                    await this.loadArticle(articleId);
+                } else {
+                    this.showError('文章ID不存在');
+                }
+
+                // Setup navigation
+                this.setupNavigation();
+            }
+
+            generateMockArticle(id) {
+                return {
+                    id: id,
+                    title: `深度解析第 ${id} 篇文章：现代前端技术发展趋势与实践`,
+                    author: `作者${id % 10 + 1}`,
+                    date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN'),
+                    readTime: `${Math.floor(Math.random() * 10) + 5} 分钟阅读`,
+                    content: `
+                        <p>在当今快速发展的技术世界中，前端开发已经从简单的页面展示发展成为复杂的用户体验工程。这篇文章将深入探讨现代前端技术的发展趋势，以及我们在实际项目中应该如何应用这些技术。</p>
+
+                        <h2>前端技术演进历程</h2>
+                        <p>从最初的静态HTML页面，到如今的单页面应用(SPA)和渐进式Web应用(PWA)，前端技术经历了翻天覆地的变化。每一次技术革新都为用户体验带来了显著提升。</p>
+
+                        <p>早期的网页开发主要依赖于服务器端渲染，所有的逻辑处理都在服务器端完成。随着AJAX技术的普及，我们开始能够实现动态内容更新，而无需刷新整个页面。</p>
+
+                        <h3>现代框架的兴起</h3>
+                        <p>React、Vue、Angular等现代前端框架的出现，彻底改变了我们构建用户界面的方式。组件化的思想让代码更加模块化和可复用，状态管理让数据流动更加可预测。</p>
+
+                        <p>这些框架不仅提高了开发效率，还带来了更好的性能优化方案。虚拟DOM、懒加载、代码分割等技术让大型应用的性能表现得到了显著改善。</p>
+
+                        <h2>性能优化的重要性</h2>
+                        <p>在移动设备普及的今天，性能优化已经成为前端开发中不可忽视的重要环节。用户期望网页能够快速加载，响应迅速，任何延迟都可能导致用户流失。</p>
+
+                        <p>我们需要从多个维度来思考性能优化：网络层面的优化（如HTTP/2、CDN、资源压缩），渲染层面的优化（如关键渲染路径、布局抖动），以及JavaScript执行层面的优化（如代码分割、Tree Shaking）。</p>
+
+                        <h3>Service Worker 的应用</h3>
+                        <p>Service Worker 作为现代Web应用的重要组成部分，为我们提供了强大的离线能力和缓存控制。通过合理使用Service Worker，我们可以实现：</p>
+
+                        <p>• 离线访问能力<br>
+                        • 后台数据同步<br>
+                        • 推送通知<br>
+                        • 网络请求拦截和缓存策略</p>
+
+                        <p>在本项目中，我们就利用Service Worker实现了页面的缓存策略，确保用户在返回feeds列表时能够快速看到之前的内容，而无需重新加载。</p>
+
+                        <h2>未来发展方向</h2>
+                        <p>展望未来，前端技术将继续向着更加智能化、自动化的方向发展。WebAssembly让我们能够在浏览器中运行高性能的底层代码，AI辅助开发工具将大大提高开发效率。</p>
+
+                        <p>同时，随着5G网络的普及和边缘计算的发展，前端应用将能够处理更加复杂的任务，提供更加丰富的用户体验。</p>
+
+                        <p>作为前端开发者，我们需要保持持续学习的态度，跟上技术发展的步伐，同时也要注重基础知识的扎实掌握。只有这样，我们才能在快速变化的技术环境中立于不败之地。</p>
+
+                        <h3>总结</h3>
+                        <p>现代前端开发是一个充满挑战和机遇的领域。通过合理运用新技术，关注性能优化，我们能够为用户创造出色的数字体验。希望这篇文章能够为大家在前端技术选型和实践中提供一些参考和启发。</p>
+                    `
+                };
+            }
+
+            async loadArticle(id) {
+                try {
+                    // Simulate API delay
+                    await new Promise(resolve => setTimeout(resolve, 300));
+
+                    const article = this.generateMockArticle(id);
+                    this.renderArticle(article);
+                } catch (error) {
+                    console.error('Error loading article:', error);
+                    this.showError('加载文章失败');
+                }
+            }
+
+            renderArticle(article) {
+                this.loading.style.display = 'none';
+                
+                this.articleContainer.innerHTML = `
+                    <h1 class="article-title">${article.title}</h1>
+                    <div class="article-meta">
+                        <span>${article.author}</span>
+                        <span>${article.date}</span>
+                        <span>${article.readTime}</span>
+                    </div>
+                    <div class="article-content">
+                        ${article.content}
+                    </div>
+                `;
+            }
+
+            showError(message) {
+                this.loading.style.display = 'none';
+                this.articleContainer.innerHTML = `
+                    <div class="error">${message}</div>
+                `;
+            }
+
+            setupNavigation() {
+                const navigateBack = () => {
+                    // Use history.back() for better browser integration
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    } else {
+                        // Fallback to direct navigation
+                        window.location.href = '/';
+                    }
+                };
+
+                this.backButton.addEventListener('click', navigateBack);
+                this.backToFeeds.addEventListener('click', navigateBack);
+
+                // Handle browser back button
+                window.addEventListener('popstate', (event) => {
+                    // This will be handled automatically by the browser
+                    // but we can add custom logic here if needed
+                });
+            }
+        }
+
+        // Initialize app when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            new DetailApp();
+        });
+    </script>
+</body>
+</html>

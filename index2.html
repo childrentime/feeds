@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feeds - bfcache Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            line-height: 1.6;
+        }
+
+        .header {
+            position: sticky;
+            top: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1rem;
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #000;
+        }
+
+        .demo-indicator {
+            background: #e3f2fd;
+            color: #1565c0;
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            border: 1px solid #bbdefb;
+        }
+
+        .feeds-container {
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 0 1rem;
+        }
+
+        .feed-item {
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1.5rem 0;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+        }
+
+        .feed-item:hover {
+            background-color: #f8f8f8;
+        }
+
+        .feed-title {
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+            color: #000;
+        }
+
+        .feed-summary {
+            color: #666;
+            line-height: 1.5;
+            margin-bottom: 0.5rem;
+        }
+
+        .feed-meta {
+            font-size: 0.9rem;
+            color: #999;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 2rem;
+            color: #666;
+        }
+
+        .bfcache-notice {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #f0f8ff;
+            color: #1e40af;
+            padding: 1rem 2rem;
+            border-radius: 8px;
+            border: 1px solid #bfdbfe;
+            z-index: 10000;
+            font-size: 0.9rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            display: none;
+        }
+
+        .tips-panel {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 1rem auto;
+            max-width: 600px;
+        }
+
+        .tips-panel h3 {
+            color: #495057;
+            margin-bottom: 1rem;
+            font-size: 1rem;
+        }
+
+        .tips-panel ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .tips-panel li {
+            padding: 0.5rem 0;
+            color: #6c757d;
+            font-size: 0.9rem;
+        }
+
+        .tips-panel li:before {
+            content: "💡 ";
+            margin-right: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Feeds 流</h1>
+        <div class="demo-indicator">bfcache 演示</div>
+    </div>
+
+    <div class="tips-panel">
+        <h3>🚀 bfcache 演示说明</h3>
+        <ul>
+            <li>点击文章进入详情页，然后使用浏览器返回按钮</li>
+            <li>页面将从 bfcache 瞬间恢复，保持滚动位置和所有状态</li>
+            <li>这是浏览器原生优化，无需任何自定义代码</li>
+            <li>适合内容浏览型应用，如电商、新闻、社交等场景</li>
+        </ul>
+    </div>
+
+    <div class="feeds-container" id="feedsContainer">
+        <!-- Feed items will be dynamically loaded here -->
+    </div>
+
+    <div class="loading" id="loading">加载中...</div>
+
+    <div class="bfcache-notice" id="bfcacheNotice">
+        ⚡ 页面已从 bfcache 快速恢复！滚动位置和所有状态完美保持
+    </div>
+
+    <script>
+        class BfcacheFeedsApp {
+            constructor() {
+                this.feedsContainer = document.getElementById('feedsContainer');
+                this.loading = document.getElementById('loading');
+                this.bfcacheNotice = document.getElementById('bfcacheNotice');
+                this.currentPage = 1;
+                this.isLoading = false;
+                this.feeds = [];
+                
+                this.init();
+            }
+
+            async init() {
+                console.log('🚀 bfcache Demo 初始化');
+                
+                // 检测是否从 bfcache 恢复
+                this.detectBfcacheRestore();
+                
+                // Load initial feeds
+                await this.loadFeeds();
+                
+                // Setup infinite scroll
+                this.setupInfiniteScroll();
+            }
+
+            // 检测 bfcache 恢复
+            detectBfcacheRestore() {
+                window.addEventListener('pageshow', (event) => {
+                    if (event.persisted) {
+                        console.log('✅ 页面从 bfcache 恢复！');
+                        this.showBfcacheNotice();
+                        
+                        // 可选：更新一些时效性数据
+                        this.refreshTimelyData();
+                    } else {
+                        console.log('📄 页面正常加载');
+                    }
+                });
+
+                // 页面离开时的处理（不会阻止 bfcache）
+                window.addEventListener('pagehide', (event) => {
+                    if (event.persisted) {
+                        console.log('📦 页面将进入 bfcache');
+                        // 可以在这里做一些清理工作，但不要阻止 bfcache
+                    } else {
+                        console.log('🗑️ 页面被卸载，不会进入 bfcache');
+                    }
+                });
+            }
+
+            generateMockFeeds(page = 1) {
+                const feeds = [];
+                const baseIndex = (page - 1) * 20;
+                
+                for (let i = 1; i <= 20; i++) {
+                    const index = baseIndex + i;
+                    feeds.push({
+                        id: index,
+                        title: `第 ${index} 篇文章 - bfcache 原生缓存体验优化`,
+                        summary: `这是文章 ${index} 的摘要内容。本文探讨了 bfcache 在现代浏览器中的应用，以及如何利用浏览器原生能力提供极致的用户体验。bfcache 能够将完整的页面状态保存在内存中，包括 DOM 状态、JavaScript 变量、滚动位置等，实现毫秒级的页面恢复速度。`,
+                        date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN'),
+                        author: `作者${index % 10 + 1}`
+                    });
+                }
+                
+                return feeds;
+            }
+
+            async loadFeeds() {
+                if (this.isLoading) return;
+                
+                this.isLoading = true;
+                this.loading.style.display = 'block';
+
+                // Simulate API delay
+                await new Promise(resolve => setTimeout(resolve, 500));
+
+                console.log('📡 加载 feeds 数据 - 页码:', this.currentPage);
+                const newFeeds = this.generateMockFeeds(this.currentPage);
+                this.feeds.push(...newFeeds);
+                
+                this.renderFeeds(newFeeds);
+                
+                this.currentPage++;
+                this.isLoading = false;
+                this.loading.style.display = 'none';
+            }
+
+            renderFeeds(feeds) {
+                feeds.forEach(feed => {
+                    const feedElement = this.createFeedElement(feed);
+                    this.feedsContainer.appendChild(feedElement);
+                });
+            }
+
+            createFeedElement(feed) {
+                const div = document.createElement('div');
+                div.className = 'feed-item';
+                div.dataset.feedId = feed.id;
+                
+                div.innerHTML = `
+                    <div class="feed-title">${feed.title}</div>
+                    <div class="feed-summary">${feed.summary}</div>
+                    <div class="feed-meta">${feed.author} · ${feed.date}</div>
+                `;
+
+                div.addEventListener('click', () => {
+                    this.navigateToDetail(feed.id);
+                });
+
+                return div;
+            }
+
+            navigateToDetail(feedId) {
+                console.log('🔗 导航到详情页:', feedId);
+                // 直接导航，让浏览器自然处理 bfcache
+                window.location.href = `/detail2.html?id=${feedId}`;
+            }
+
+            setupInfiniteScroll() {
+                window.addEventListener('scroll', () => {
+                    if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 1000) {
+                        this.loadFeeds();
+                    }
+                });
+            }
+
+            // 显示 bfcache 恢复提示
+            showBfcacheNotice() {
+                this.bfcacheNotice.style.display = 'block';
+                
+                // 3秒后隐藏提示
+                setTimeout(() => {
+                    this.bfcacheNotice.style.display = 'none';
+                }, 3000);
+            }
+
+            // 刷新时效性数据（可选）
+            refreshTimelyData() {
+                // 这里可以更新一些时效性很强的数据
+                // 比如价格、库存、点赞数等
+                // 但要避免大量的网络请求或DOM操作
+                console.log('🔄 可选：刷新时效性数据');
+            }
+        }
+
+        // Initialize app when DOM is loaded
+        document.addEventListener('DOMContentLoaded', () => {
+            new BfcacheFeedsApp();
+        });
+    </script>
+</body>
+</html>

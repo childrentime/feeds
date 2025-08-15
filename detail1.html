@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>文章详情 - MPA Demo (降级方案)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #ffffff;
+            color: #000000;
+            line-height: 1.6;
+        }
+
+        .header {
+            position: sticky;
+            top: 0;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #e0e0e0;
+            padding: 1rem;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            justify-content: space-between;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .back-button {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 8px;
+            transition: background-color 0.2s ease;
+            color: #000;
+        }
+
+        .back-button:hover {
+            background-color: #f0f0f0;
+        }
+
+        .header h1 {
+            font-size: 1.2rem;
+            font-weight: 500;
+            color: #000;
+        }
+
+        .cache-status {
+            font-size: 0.8rem;
+            color: #666;
+            padding: 0.3rem 0.6rem;
+            background: #e9f7ff;
+            border-radius: 12px;
+            border: 1px solid #b8e6ff;
+        }
+
+        .article-container {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+        }
+
+        .article-title {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: #000;
+            line-height: 1.3;
+        }
+
+        .article-meta {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            color: #666;
+            font-size: 0.9rem;
+        }
+
+        .article-content {
+            font-size: 1.1rem;
+            line-height: 1.8;
+            color: #333;
+        }
+
+        .article-content p {
+            margin-bottom: 1.5rem;
+        }
+
+        .article-content h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin: 2rem 0 1rem 0;
+            color: #000;
+        }
+
+        .article-content h3 {
+            font-size: 1.3rem;
+            font-weight: 500;
+            margin: 1.5rem 0 1rem 0;
+            color: #000;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: #666;
+        }
+
+        .error {
+            text-align: center;
+            padding: 4rem 2rem;
+            color: #999;
+        }
+
+        .back-to-feeds {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 1rem 1.5rem;
+            border-radius: 50px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            transition: all 0.2s ease;
+        }
+
+        .back-to-feeds:hover {
+            background: #333;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-left">
+            <button class="back-button" id="backButton">←</button>
+            <h1>文章详情</h1>
+        </div>
+        <div class="cache-status">sessionStorage 降级方案</div>
+    </div>
+
+    <div class="article-container" id="articleContainer">
+        <div class="loading" id="loading">加载中...</div>
+    </div>
+
+    <button class="back-to-feeds" id="backToFeeds">返回列表</button>
+
+    <script>
+        class SessionStorageDetail {
+            constructor() {
+                this.articleContainer = document.getElementById('articleContainer');
+                this.loading = document.getElementById('loading');
+                this.backButton = document.getElementById('backButton');
+                this.backToFeeds = document.getElementById('backToFeeds');
+                
+                this.init();
+            }
+
+            async init() {
+                // 获取文章ID
+                const urlParams = new URLSearchParams(window.location.search);
+                const articleId = urlParams.get('id');
+
+                if (articleId) {
+                    await this.loadArticle(articleId);
+                } else {
+                    this.showError('文章ID不存在');
+                }
+
+                // 设置导航
+                this.setupNavigation();
+            }
+
+            generateMockArticle(id) {
+                return {
+                    id: id,
+                    title: `深度解析第 ${id} 篇文章：sessionStorage 缓存策略的优势与实现`,
+                    author: `作者${id % 10 + 1}`,
+                    date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toLocaleDateString('zh-CN'),
+                    readTime: `${Math.floor(Math.random() * 10) + 5} 分钟阅读`,
+                    content: `
+                        <p>在前端缓存策略的选择中，sessionStorage 作为一个简单而强大的解决方案，常常被开发者忽视。相比复杂的 Service Worker 或容量受限的 localStorage，sessionStorage 提供了一个平衡的中间地带。</p>
+
+                        <h2>sessionStorage 的核心优势</h2>
+                        <p>sessionStorage 最大的优势在于其简单性和可靠性。它的生命周期与浏览器标签页完全绑定，这意味着：</p>
+
+                        <p><strong>1. 自动清理机制</strong><br>
+                        当用户关闭标签页时，所有相关的缓存数据会自动清理，无需手动管理生命周期，避免了垃圾数据积累的问题。</p>
+
+                        <p><strong>2. 合适的存储容量</strong><br>
+                        通常具有 5-10MB 的存储空间，对于页面状态缓存来说完全够用，比 history.state 的隐式限制更明确。</p>
+
+                        <p><strong>3. 简单的 API</strong><br>
+                        同步的 getItem/setItem API，无需处理复杂的异步逻辑或浏览器兼容性问题。</p>
+
+                        <h3>与其他方案的对比</h3>
+
+                        <p><strong>vs localStorage</strong></p>
+                        <p>localStorage 的数据持久化特性在页面缓存场景中反而是个缺点。用户可能在几天后重新访问页面，但期望看到最新数据而不是过期的缓存。sessionStorage 的会话级生命周期完美解决了这个问题。</p>
+
+                        <p><strong>vs history.state</strong></p>
+                        <p>虽然 history.state 与页面历史记录绑定很优雅，但它有一些限制：</p>
+                        <p>• 存储容量的隐式限制不够明确<br>
+                        • 需要处理复杂的历史记录管理逻辑<br>
+                        • 在某些浏览器中可能有序列化限制</p>
+
+                        <p>sessionStorage 避免了这些复杂性，提供了更直接的存储方案。</p>
+
+                        <h2>实现策略</h2>
+
+                        <h3>缓存时机</h3>
+                        <p>我们选择在以下时机进行缓存：</p>
+                        <p>• <strong>beforeunload 事件</strong>：用户离开页面前<br>
+                        • <strong>visibilitychange 事件</strong>：用户切换标签页时<br>
+                        • <strong>页面跳转前</strong>：主动导航时</p>
+
+                        <h3>缓存内容</h3>
+                        <p>为了实现完整的页面恢复，我们缓存以下内容：</p>
+                        <p>• <strong>HTML 结构</strong>：完整的页面内容<br>
+                        • <strong>数据状态</strong>：feeds 列表、当前页码等<br>
+                        • <strong>滚动位置</strong>：用户的浏览进度</p>
+
+                        <h3>一次性消费</h3>
+                        <p>关键的设计决策是"一次性消费"：缓存数据一旦被读取并恢复页面状态，立即从 sessionStorage 中删除。这确保了：</p>
+                        <p>• 页面刷新时不会重复使用过时的缓存<br>
+                        • 避免缓存数据与实际状态不一致<br>
+                        • 减少存储空间占用</p>
+
+                        <h2>错误处理与降级</h2>
+
+                        <h3>存储空间不足</h3>
+                        <p>当遇到 QuotaExceededError 时，我们的策略是：</p>
+                        <p>1. 清理所有现有缓存<br>
+                        2. 记录错误日志<br>
+                        3. 继续正常的页面功能（不影响核心业务）</p>
+
+                        <h3>数据损坏处理</h3>
+                        <p>对于 JSON 解析错误或数据格式问题，采用静默失败策略：</p>
+                        <p>• 清理损坏的缓存数据<br>
+                        • 回退到正常的数据加载流程<br>
+                        • 确保用户体验不受影响</p>
+
+                        <h2>性能优化考虑</h2>
+
+                        <h3>HTML 内容优化</h3>
+                        <p>为了减少存储空间占用和提高恢复速度：</p>
+                        <p>• 只缓存核心内容区域，排除头部导航等静态部分<br>
+                        • 移除不必要的属性和空白字符<br>
+                        • 对于图片等大型资源，只缓存引用而非内容本身</p>
+
+                        <h3>数据结构设计</h3>
+                        <p>缓存的数据结构保持扁平化，避免深层嵌套：</p>
+                        <p>• 减少序列化/反序列化的开销<br>
+                        • 降低数据损坏的风险<br>
+                        • 便于调试和维护</p>
+
+                        <h2>用户体验考虑</h2>
+
+                        <h3>视觉反馈</h3>
+                        <p>当页面从缓存恢复时，提供清晰的视觉反馈让用户了解状态，包括：</p>
+                        <p>• 恢复成功的提示信息<br>
+                        • 缓存来源的标识<br>
+                        • 适当的加载动画过渡</p>
+
+                        <h3>渐进增强</h3>
+                        <p>缓存功能作为增强体验的附加功能，不影响核心业务逻辑：</p>
+                        <p>• 缓存失败时自动降级到正常加载<br>
+                        • 保持与非缓存模式相同的功能完整性<br>
+                        • 确保在任何情况下都能正常工作</p>
+
+                        <h2>总结</h2>
+                        <p>sessionStorage 作为页面缓存方案，在简单性、可靠性和功能完整性之间找到了很好的平衡点。它避免了 Service Worker 的复杂性，解决了 localStorage 的生命周期问题，提供了比 history.state 更明确的存储模型。</p>
+
+                        <p>对于大多数需要页面状态保持的场景，sessionStorage 是一个实用且可靠的选择。它的实现简单，维护成本低，同时能够提供良好的用户体验。</p>
+                    `
+                };
+            }
+
+            async loadArticle(id) {
+                try {
+                    // 模拟网络延迟
+                    await new Promise(resolve => setTimeout(resolve, 300));
+
+                    const article = this.generateMockArticle(id);
+                    this.renderArticle(article);
+                    
+                } catch (error) {
+                    console.error('Error loading article:', error);
+                    this.showError('加载文章失败');
+                }
+            }
+
+            renderArticle(article) {
+                this.loading.style.display = 'none';
+                
+                this.articleContainer.innerHTML = `
+                    <h1 class="article-title">${article.title}</h1>
+                    <div class="article-meta">
+                        <span>${article.author}</span>
+                        <span>${article.date}</span>
+                        <span>${article.readTime}</span>
+                    </div>
+                    <div class="article-content">
+                        ${article.content}
+                    </div>
+                `;
+            }
+
+            showError(message) {
+                this.loading.style.display = 'none';
+                this.articleContainer.innerHTML = `
+                    <div class="error">${message}</div>
+                `;
+            }
+
+            setupNavigation() {
+                const navigateBack = () => {
+                    // 使用浏览器的历史记录返回
+                    // sessionStorage 缓存会在返回时自动恢复
+                    if (window.history.length > 1) {
+                        window.history.back();
+                    } else {
+                        // 如果没有历史记录，直接跳转到列表页（降级方案）
+                        window.location.href = '/index1.html';
+                    }
+                };
+
+                this.backButton.addEventListener('click', navigateBack);
+                this.backToFeeds.addEventListener('click', navigateBack);
+            }
+        }
+
+        // 页面加载完成后初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            new SessionStorageDetail();
+        });
+    </script>
+</body>
+</html>
