@@ -163,12 +163,49 @@ class FeedsPage {
             this.feeds = window.cachedData;
             this.renderFeeds();
             this.showCacheNotice();
+            
+            // ⚠️ 关键步骤：重新绑定事件监听器
+            // HTML 结构已恢复，但事件监听器丢失，需要重新绑定
+            this.rebindEvents();
         } else {
             console.log('首次加载，从网络获取数据');
             await this.loadFeeds();
+            // 首次加载正常绑定事件
+            this.bindEvents();
         }
+    }
+    
+    // 重新绑定所有事件监听器
+    rebindEvents() {
+        console.log('重新绑定事件监听器...');
         
-        this.bindEvents();
+        // 1. 为 feeds 列表项重新绑定点击事件
+        document.querySelectorAll('.feed-item').forEach(item => {
+            item.addEventListener('click', this.handleFeedClick.bind(this));
+        });
+        
+        // 2. 为操作按钮重新绑定事件
+        document.querySelectorAll('.like-btn').forEach(btn => {
+            btn.addEventListener('click', this.handleLike.bind(this));
+        });
+        
+        document.querySelectorAll('.share-btn').forEach(btn => {
+            btn.addEventListener('click', this.handleShare.bind(this));
+        });
+        
+        // 3. 重新绑定滚动事件（无限加载）
+        window.addEventListener('scroll', this.handleScroll.bind(this));
+        
+        // 4. 重新绑定页面离开事件
+        window.addEventListener('beforeunload', this.handleBeforeUnload.bind(this));
+        
+        console.log('事件监听器重新绑定完成');
+    }
+    
+    // 普通的事件绑定方法
+    bindEvents() {
+        // 与 rebindEvents 相同的逻辑，但可能包含更多初始化代码
+        this.rebindEvents();
     }
 }
 ```
@@ -179,13 +216,101 @@ class FeedsPage {
 - **轻量级**：不需要额外的技术栈
 - **调试友好**：可以直接在开发者工具中查看缓存内容
 
-#### ⚠️ 限制
+#### ⚠️ 核心挑战：事件监听器重建
+
+sessionStorage 恢复最大的挑战是**事件监听器的丢失**：
+
 ```javascript
-// sessionStorage 的限制：
+// 问题所在：仅恢复了 DOM 结构，事件监听器丢失
+document.documentElement.innerHTML = cachedHtml; // ❌ 只有结构，无事件
+```
+
+**React 应用中的解决方案**：
+
+```jsx
+// React 中的缓存恢复实现
+class FeedsApp extends React.Component {
+    componentDidMount() {
+        const cachedHtml = sessionStorage.getItem('feeds-cache-html');
+        const cachedData = sessionStorage.getItem('feeds-cache-data');
+        
+        if (cachedHtml && cachedData) {
+            // 1. 清除缓存
+            sessionStorage.removeItem('feeds-cache-html');
+            sessionStorage.removeItem('feeds-cache-data');
+            
+            // 2. 直接设置 DOM（快速显示内容）
+            document.querySelector('#root').innerHTML = cachedHtml;
+            
+            // 3. 关键步骤：重新创建 React 根节点，恢复交互能力
+            const feedsData = JSON.parse(cachedData);
+            
+            // 使用 React 18 的 createRoot API
+            const root = ReactDOM.createRoot(document.querySelector('#root'));
+            root.render(<FeedsPage initialData={feedsData} fromCache={true} />);
+            
+            console.log('React 组件重新挂载，事件监听器已恢复');
+        } else {
+            // 正常首次加载
+            this.loadInitialData();
+        }
+    }
+    
+    // 离开页面时缓存当前状态
+    handleBeforeUnload = () => {
+        const html = document.querySelector('#root').innerHTML;
+        const data = this.state.feeds;
+        
+        sessionStorage.setItem('feeds-cache-html', html);
+        sessionStorage.setItem('feeds-cache-data', JSON.stringify(data));
+    }
+}
+
+// Feeds 页面组件
+function FeedsPage({ initialData, fromCache }) {
+    const [feeds, setFeeds] = useState(initialData || []);
+    
+    useEffect(() => {
+        if (fromCache) {
+            console.log('从缓存恢复，跳过数据加载');
+            // 可选：后台刷新数据
+            refreshDataInBackground();
+        } else {
+            // 首次加载获取数据
+            loadFeedsData().then(setFeeds);
+        }
+    }, [fromCache]);
+    
+    // 事件处理器会自动重新绑定
+    const handleFeedClick = useCallback((feedId) => {
+        console.log('点击 Feed:', feedId);
+        // React 的事件系统会自动处理
+    }, []);
+    
+    return (
+        <div className="feeds-container">
+            {feeds.map(feed => (
+                <div 
+                    key={feed.id} 
+                    className="feed-item"
+                    onClick={() => handleFeedClick(feed.id)} // ✅ 事件自动恢复
+                >
+                    {feed.title}
+                </div>
+            ))}
+        </div>
+    );
+}
+```
+
+#### ⚠️ 其他限制
+```javascript
+// sessionStorage 的其他限制：
 // 1. 存储大小限制（通常 5-10MB）
 // 2. 仅在当前会话有效
 // 3. 不能跨标签页共享
 // 4. 需要手动管理缓存生命周期
+// 5. 事件监听器需要重新绑定（关键挑战）
 ```
 
 #### 🎯 拼多多选择 sessionStorage 的原因
@@ -216,9 +341,11 @@ class FeedsPage {
 | **性能表现** | ⭐⭐⭐⭐⭐ 毫秒级恢复 | ⭐⭐⭐ 需要重新渲染 |
 | **兼容性** | ⭐⭐⭐⭐ 现代浏览器 | ⭐⭐⭐⭐⭐ 全设备兼容 |
 | **内存占用** | ⭐⭐ 占用浏览器内存 | ⭐⭐⭐⭐⭐ 几乎无内存占用 |
-| **开发复杂度** | ⭐⭐⭐⭐⭐ 零配置 | ⭐⭐⭐ 中等 |
+| **开发复杂度** | ⭐⭐⭐⭐⭐ 零配置 | ⭐⭐ 需要处理事件重建 |
+| **事件监听器** | ⭐⭐⭐⭐⭐ 自动保持 | ⭐⭐ 需要重新绑定 |
+| **状态保持** | ⭐⭐⭐⭐⭐ 完整保持 | ⭐⭐⭐ 仅数据状态 |
 | **可控性** | ⭐ 浏览器控制 | ⭐⭐⭐⭐⭐ 完全可控 |
-| **调试难度** | ⭐⭐⭐⭐⭐ 简单 | ⭐⭐⭐⭐ 简单 |
+| **调试难度** | ⭐⭐⭐⭐⭐ 简单 | ⭐⭐⭐ 需调试事件绑定 |
 | **低端设备** | ⭐⭐ 可能内存不足 | ⭐⭐⭐⭐⭐ 表现稳定 |
 | **数据收集** | ⭐ 难以监控 | ⭐⭐⭐⭐⭐ 便于埋点 |
 
@@ -294,6 +421,34 @@ class SmartCacheStrategy {
         } else {
             this.initSessionStorageStrategy();
         }
+    }
+    
+    initSessionStorageStrategy() {
+        const cachedHtml = sessionStorage.getItem('feeds-cache-html');
+        const cachedData = sessionStorage.getItem('feeds-cache-data');
+        
+        if (cachedHtml && cachedData) {
+            // 恢复 HTML 结构
+            document.body.innerHTML = cachedHtml;
+            
+            // ⚠️ 关键：重新绑定所有事件监听器
+            this.rebindAllEvents();
+            
+            // 恢复数据状态
+            this.restoreDataState(JSON.parse(cachedData));
+            
+            console.log('从 sessionStorage 恢复，事件已重新绑定');
+        } else {
+            this.normalInit();
+        }
+    }
+    
+    rebindAllEvents() {
+        // 重新绑定所有交互事件
+        this.bindFeedsEvents();
+        this.bindScrollEvents();
+        this.bindNavigationEvents();
+        this.bindFormEvents();
     }
 }
 ```
